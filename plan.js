@@ -153,10 +153,10 @@ function timing(p){
  if(p.targetMin!==80)return '';
  return `<section class="timebox">
  <div class="spread"><strong>80 minutos</strong><small>Tempo planejado</small></div>
- <div class="segments" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+ <div class="segments" aria-hidden="true" style="grid-template-columns:10fr ${liftingMinutes()}fr ${cardioMinutes()}fr 5fr"><i></i><i></i><i></i><i></i></div>
  <div class="block"><b>10 min</b> Aquecimento leve</div>
- <div class="block"><b>55 min</b> Musculação com intervalos</div>
- <div class="block"><b>10 min</b> Caminhada ou bicicleta</div>
+ <div class="block"><b>${liftingMinutes()} min</b> Musculação com intervalos</div>
+ <div class="block dedicated"><b>${cardioMinutes()} min</b> Cardio exclusivo</div>
  <div class="block"><b>5 min</b> Volta à calma</div>
  <small>Ajuste o ritmo à sua recuperação. Não precisa acrescentar séries para preencher o tempo.</small></section>`
 }
@@ -166,6 +166,10 @@ function fivePreset(){
 }
 function openPreset(){
  const here=new URL(location.href);
+ if(here.searchParams.get('area')==='cardio'&&!modal.open&&!document.body.classList.contains('intro')){
+  here.searchParams.delete('area');history.replaceState(null,'',here.pathname+here.search+here.hash);
+  goto(5);return
+ }
  if(here.searchParams.get('plano')!=='5x80'||modal.open||document.body.classList.contains('intro'))return;
  here.searchParams.delete('plano');
  history.replaceState(null,'',here.pathname+here.search+here.hash);
@@ -179,7 +183,7 @@ function makeRoutine(q){
  const split=[[0,2,3,9,10,13],[4,6,8,7,11,12,14],[1,3,2,9,10,13],[5,7,8,6,12,11,14]];
  const strength=goal===2&&experience>0&&equipment!==2;
  const sets=!experience||duration===0?2:3;
- const maxMoves=[4,5,7,7][duration];
+ const maxMoves=[4,5,7,Math.min(7,Math.max(4,Math.floor(liftingMinutes()/7)))][duration];
  const templates=count===5?fiveDays.map(([,ids])=>ids):count===4?split:full.slice(0,count);
  return templates.map((ids,i)=>{
   const label=count===5?fiveDays[i][0]:count===4?['Inferiores A','Superiores A','Inferiores B','Superiores B'][i]:'Corpo inteiro '+('ABC'[i]);
@@ -189,6 +193,13 @@ function makeRoutine(q){
    const workingSets=count===5&&j>=4?2:sets;
    return makeEx(moves[id][equipment],priority?4:workingSets,strength&&j<2&&![2,20].includes(id)?6:baseReps)
   });
+  if(durations[duration]===80){
+   // Limite por tempo, sem reduzir os intervalos ou alterar fichas já salvas.
+   let excess=ex.reduce((s,x)=>s+x.sets,0)-cardioSetLimit();
+   for(let pass=4;pass>2&&excess>0;pass--){
+    for(let j=ex.length-1;j>=0&&excess>0;j--)if(ex[j].sets===pass){ex[j].sets--;excess--}
+   }
+  }
   return {id:uid(),name:label,ex,auto:true,targetMin:durations[duration]}
  })
 }
@@ -255,5 +266,6 @@ function verifyExtra(data){
   valid(Array.isArray(days)&&JSON.stringify(days)===JSON.stringify(scheduleDays[answers[2]])&&Array.isArray(ids)&&ids.length===days.length&&ids.every(i=>/^[a-z0-9]{1,60}$/.test(i))&&/^\d{4}-\d\d-\d\d$/.test(since))
  }
  Object.values(data.days).forEach(r=>valid(r.waterGoal==null||Number.isInteger(r.waterGoal)&&r.waterGoal>0));
+ validateCardio(data,valid);
  if(data.circle)checkCircle(data.circle)
 }

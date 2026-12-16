@@ -41,6 +41,8 @@ let known=false,db=initial(),tab=0,day=today(),timer,storageOK=true,offline='Pre
 try{const data=localStorage.getItem(key);if(data){db=JSON.parse(data);known=true}}catch{storageOK=false}
 const modal=$('#modal');
 Object.assign(paths,{
+ pulse:'M2 12h5l3-8 4 16 3-8h5',
+ pause:'M8 5v14M16 5v14',
  people:'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M17 5a3.5 3.5 0 0 1 0 7m1 3q4 1 4 5',
  heart:'M12 21 3.7 13a5.8 5.8 0 1 1 8.3-8 5.8 5.8 0 1 1 8.3 8Z',
  comment:'M21 11a9 8 0 0 1-9 8q-2 0-4-.8L3 20l1.4-4.7A9 8 0 1 1 21 11Z',
@@ -67,9 +69,9 @@ function tabLabel(label,action,active,image=''){
  return `<button type="button" data-do="${action}" aria-label="${label}" ${active?'aria-current="page"':''} class="${active?'active':''}">${image?icon(image):''}<span class="tab" data-text="${label}"><span>${label}</span></span></button>`
 }
 function topbar(){
- const labels=['Início','Treinos','Nutrição','Histórico','Pessoas'];
+ const labels=['Início','Treinos','Nutrição','Histórico','Pessoas','Cardio'];
  return `<button class="logo" data-do="today" aria-label="Ritmo, voltar para hoje"><span class="wordmark">${brand}</span></button>
- <nav aria-label="Navegação principal">${labels.map((l,i)=>tabLabel(l,'tab:'+i,tab===i,['home','gym','meal','history','people'][i])).join('')}</nav>
+ <nav aria-label="Navegação principal">${[0,1,5,2,3,4].map(i=>tabLabel(labels[i],'tab:'+i,tab===i,['home','gym','meal','history','people','pulse'][i])).join('')}</nav>
  <div class="row">${btn(esc(Array.from(db.name)[0].toUpperCase()),'settings','avatar','','Perfil')}
  <button class="burger icon" data-do="menu" aria-label="Menu" aria-controls="dropdown" aria-expanded="false"><span></span><span></span><span></span></button>
  <div id="dropdown" inert>
@@ -173,10 +175,10 @@ function render(){
  const curr=day===today(),dow=fmt(day,{weekday:'long',day:'numeric',month:'long'});
  const monday=shift(day,-((date(day).getDay()+6)%7));
  const calendar=`<div class="title"><div><h1>${tab===2?'Nutrição':curr?'Olá, '+esc(db.name)+'!':'Meu diário'}</h1><p>${dow[0].toUpperCase()+dow.slice(1)}${date(day).getFullYear()!==new Date().getFullYear()?' de '+date(day).getFullYear():''}</p></div><div class="row">${curr?'':btn('Hoje','today','link')}${btn('<span>Calendário</span>','calendar','outline','calendar','Calendário')}</div></div>
- <div class="week">${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map((w,i)=>{let d=shift(monday,i);return btn(w+'<b>'+date(d).getDate()+'</b>'+(read(d).sessions.length?'<i></i>':''),'date:'+d,d===day?'picked':'','',w+' '+fmt(d))}).join('')}</div>`;
+ <div class="week">${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map((w,i)=>{let d=shift(monday,i);return btn(w+'<b>'+date(d).getDate()+'</b>'+(read(d).sessions.length||cardioList(d).length?'<i></i>':''),'date:'+d,d===day?'picked':'','',w+' '+fmt(d))}).join('')}</div>`;
  const main=$('#main');
- main.innerHTML=(tab===0||tab===2?calendar:'')+(tab===1?training():tab===2?'<div class="narrow stack">'+macros()+waterPanel()+food()+'</div>':tab===3?historyPage():tab===4?community():dashboard())+`<button class="status" data-do="settings">${icon(ready?'offline':'settings')}<span class="offline">${esc(offline)}</span></button>`;
- decorate();
+ main.innerHTML=(tab===0||tab===2?calendar:'')+(tab===1?training():tab===2?'<div class="narrow stack">'+macros()+waterPanel()+food()+'</div>':tab===3?historyPage():tab===4?community():tab===5?cardioPage():dashboard())+`<button class="status" data-do="settings">${icon(ready?'offline':'settings')}<span class="offline">${esc(offline)}</span></button>`;
+ decorate();bindCardio();
  if(!storageOK)main.insertAdjacentHTML('afterbegin','<p class="danger">Armazenamento indisponível. Faça um backup antes de sair.</p>')
 }
 function hero(){
@@ -190,7 +192,7 @@ function exerciseList(p){
 }
 function dashboard(){
  const n=Object.values(db.days).reduce((a,d)=>a+d.sessions.length,0);
- return `<div class="columns dashboard"><div class="stack">${db.game?'<div class="card row">'+tile('star','t0')+'<div><strong>Nível '+(1+Math.floor(n/5))+' · '+n*20+' pontos</strong><small>'+ (5-n%5)+' treino(s) para subir de nível</small></div></div>':''}${hero()}<div class="spread shortcuts">${btn('Trocar ficha','pick','link','swap')}${btn(db.routine?'Minha semana':'Montar semana',db.routine?'tab:1':'quiz','link',db.routine?'calendar':'plus')}</div>${read().sessions.length?sessionList(day):''}${plan()&&!isRestDay()?exerciseList(plan()):''}</div><div class="stack">${waterPanel()}${food()}</div></div>`
+ return `<div class="columns dashboard"><div class="stack">${db.game?'<div class="card row">'+tile('star','t0')+'<div><strong>Nível '+(1+Math.floor(n/5))+' · '+n*20+' pontos</strong><small>'+ (5-n%5)+' treino(s) para subir de nível</small></div></div>':''}${hero()}<div class="spread shortcuts">${btn('Trocar ficha','pick','link','swap')}${btn(db.routine?'Minha semana':'Montar semana',db.routine?'tab:1':'quiz','link',db.routine?'calendar':'plus')}</div>${cardioTile()}${read().sessions.length?sessionList(day):''}${cardioList(day).length?'<section class="card"><h2>Cardio registrado</h2>'+cardioRows(day)+'</section>':''}${plan()&&!isRestDay()?exerciseList(plan()):''}</div><div class="stack">${waterPanel()}${food()}</div></div>`
 }
 function food(){
  const list=read().meals;
@@ -202,17 +204,17 @@ function food(){
 
 function training(){
  const p=plan();
- return '<div class="narrow stack"><div class="title" style="margin-bottom:0"><h1>Meus treinos</h1>'+btn('Ficha avulsa','generate','soft','plus')+'</div>'+routinePanel()+(db.active?btn('Retomar '+esc(db.active.plan.name),'resume','soft','play'):'')+'<div class="card"><div class="spread"><h2>Fichas</h2>'+btn('Criar ficha','new','link','plus')+'</div>'+db.plans.map(x=>'<div class="line">'+tile('gym')+'<div class="grow"><strong>'+esc(x.name)+'</strong><small>'+x.ex.length+' exercícios · ~'+minutes(x)+' min</small></div>'+btn(x===p&&!isRestDay()?'Ativa':'Usar','use:'+x.id,x===p&&!isRestDay()?'soft':'outline')+ic('edit','edit:'+x.id,'Editar '+x.name)+'</div>').join('')+'</div>'+(p?hero()+(isRestDay()?'':exerciseList(p)):'')+'</div>'
+ return '<div class="narrow stack"><div class="title" style="margin-bottom:0"><h1>Meus treinos</h1>'+btn('Ficha avulsa','generate','soft','plus')+'</div>'+cardioTile()+routinePanel()+(db.active?btn('Retomar '+esc(db.active.plan.name),'resume','soft','play'):'')+'<div class="card"><div class="spread"><h2>Fichas</h2>'+btn('Criar ficha','new','link','plus')+'</div>'+db.plans.map(x=>'<div class="line">'+tile('gym')+'<div class="grow"><strong>'+esc(x.name)+'</strong><small>'+x.ex.length+' exercícios · ~'+minutes(x)+' min</small></div>'+btn(x===p&&!isRestDay()?'Ativa':'Usar','use:'+x.id,x===p&&!isRestDay()?'soft':'outline')+ic('edit','edit:'+x.id,'Editar '+x.name)+'</div>').join('')+'</div>'+(p?hero()+(isRestDay()?'':exerciseList(p)):'')+'</div>'
 }
 function sessionList(d){
  return '<section class="card"><h3>Treinos concluídos</h3>'+read(d).sessions.map(s=>'<div class="line">'+tile('check','t1')+'<div class="grow"><strong>'+esc(s.name)+'</strong><small>'+s.ex.length+(s.ex.length===1?' exercício':' exercícios')+' · '+s.min+' min</small></div>'+btn('Ver treino','detail:'+d+':'+s.id,'link')+'</div>').join('')+'</section>'
 }
 function historyPage(){
- const days=Object.keys(db.days).filter(d=>{const r=read(d);return r.sessions.length||r.meals.length||r.water}).sort().reverse();
+ const days=Object.keys(db.days).filter(d=>{const r=read(d);return r.sessions.length||r.meals.length||r.water||cardioList(d).length}).sort().reverse();
  return '<div class="narrow stack"><div class="title" style="margin-bottom:0"><h1>Histórico</h1>'+btn('Calendário','calendar','outline','calendar')+'</div>'+(days.length?days.map(d=>{
  const r=read(d);
- return '<div class="card"><div class="spread"><h2>'+fmt(d)+'</h2>'+btn('Ver dia','date:'+d,'link')+'</div>'+r.sessions.map(s=>'<div class="line">'+tile('gym')+'<div class="grow"><strong>'+esc(s.name)+'</strong><small>'+s.min+' min</small></div>'+btn('Detalhes','detail:'+d+':'+s.id,'link')+'</div>').join('')+r.meals.map(m=>'<div class="line">'+tile(foodIcons[m.type],'t'+m.type)+'<div class="grow"><strong>'+meals[m.type]+' · '+esc(m.time)+'</strong><small>'+esc(m.text)+'</small></div></div>').join('')+(r.water?'<div class="line">'+tile('drop')+r.water+' ml de água</div>':'')+(db.social?btn('Compartilhar resumo','shareday:'+d,'soft full pad','share'):'')+'</div>'
- }).join(''):'<div class="card empty"><h2>Seu diário começa hoje</h2><p>Treinos concluídos, refeições e água vão aparecer aqui por data.</p>'+btn('Abrir meu dia','today','solid')+'</div>')+'</div>'
+ return '<div class="card"><div class="spread"><h2>'+fmt(d)+'</h2>'+btn('Ver dia','date:'+d,'link')+'</div>'+cardioRows(d)+r.sessions.map(s=>'<div class="line">'+tile('gym')+'<div class="grow"><strong>'+esc(s.name)+'</strong><small>'+s.min+' min</small></div>'+btn('Detalhes','detail:'+d+':'+s.id,'link')+'</div>').join('')+r.meals.map(m=>'<div class="line">'+tile(foodIcons[m.type],'t'+m.type)+'<div class="grow"><strong>'+meals[m.type]+' · '+esc(m.time)+'</strong><small>'+esc(m.text)+'</small></div></div>').join('')+(r.water?'<div class="line">'+tile('drop')+r.water+' ml de água</div>':'')+(db.social?btn('Compartilhar resumo','shareday:'+d,'soft full pad','share'):'')+'</div>'
+ }).join(''):'<div class="card empty"><h2>Seu diário começa hoje</h2><p>Treinos concluídos, cardio, refeições e água vão aparecer aqui por data.</p>'+btn('Abrir meu dia','today','solid')+'</div>')+'</div>'
 }
 const groups=['Corpo inteiro','Pernas e glúteos','Superiores','Costas e bíceps','Peito e tríceps','Ombros','Abdômen'];
 const bank=[
@@ -255,7 +257,7 @@ function generator(){
  const chosen=pool().filter(n=>prefs[n]!==2),priority=chosen.filter(n=>prefs[n]===1);
  if(!chosen.length)return toast('Inclua ao menos um exercício.');
  const eighty=f.duration==='4';
- const count=Math.max(1,Math.round([20,30,45,60,55][f.duration]/((eighty?3:2.5)*(+f.sets+2))));
+ const count=Math.max(1,Math.round([20,30,45,60,liftingMinutes()][f.duration]/((eighty?3:2.5)*(+f.sets+2))));
  let picked=priority.slice();
  for(const n of chosen)if(picked.length<count&&!picked.includes(n))picked.push(n);
  editor({name:groups[f.focus],targetMin:eighty?80:undefined,ex:picked.map(n=>makeEx(n,+f.sets+2))},true)
@@ -291,6 +293,7 @@ function swap(id,index){
  form('Trocar exercício','<p>Substituir '+esc(e.name)+' mantendo séries e repetições.</p><label>Novo exercício<select name="other">'+options(names.sort())+'</select></label>','Trocar',f=>{e.name=names[f.other];e.kg='';refresh('Exercício alterado')})
 }
 function start(){
+ if(db.cardioTimer&&!db.active)return show('Cardio em andamento','<p>Salve ou descarte o cardio antes de iniciar a musculação.</p>'+btn('Abrir cardio','tab:5','solid full pad'));
  if(db.active&&db.active.date!==day)return show('Treino em andamento','<p>Você tem uma sessão de '+fmt(db.active.date)+'. Retome ou descarte essa sessão antes de iniciar outra.</p>'+btn('Retomar treino','resume','solid full pad'));
  if(!db.active){
  const p=plan();db.active={date:day,start:Date.now(),plan:JSON.parse(JSON.stringify(p)),sets:p.ex.map(e=>Array.from({length:e.sets},()=>({reps:e.reps,kg:e.kg,done:false})))};
@@ -314,7 +317,7 @@ function session(){
  const ex=a.plan.ex.map((e,i)=>({name:e.name,sets:a.sets[i].filter(s=>s.done)})).filter(x=>x.sets.length);
  if(!ex.length||ex.some(e=>e.sets.some(s=>!+s.reps)))return toast('Marque as séries feitas e informe as repetições.');
  const n=ex.reduce((v,e)=>v+e.sets.length,0);
- form('Concluir treino','<p>Séries marcadas para o histórico: '+n+'.</p>'+field('Duração (minutos)','min',Math.min(1440,Math.max(1,Math.round((Date.now()-a.start)/60000))),'number','min="1" max="1440" required')+btn('Voltar às séries','resume','soft'),'Salvar no histórico',f=>{
+ form('Concluir treino','<p>Séries marcadas para o histórico: '+n+'.</p>'+field('Duração sem o cardio (minutos)','min',Math.min(1440,Math.max(1,Math.round((Date.now()-a.start)/60000))),'number','min="1" max="1440" required')+btn('Voltar às séries','resume','soft'),'Salvar no histórico',f=>{
  record().sessions.push({id:uid(),name:a.plan.name,min:+f.min,ex});db.active=null;tab=0;refresh(db.game?'Treino concluído! +20 pontos':'Treino salvo no histórico')
  })
  }
@@ -403,7 +406,7 @@ document.addEventListener('click',event=>{
  case 'shareday':share('Ritmo · '+fmt(arg)+'\n'+read(arg).sessions.map(s=>s.name+' · '+s.min+' min').join('\n')+'\n'+read(arg).meals.length+' registro(s) de alimentação · '+read(arg).water+' ml de água');break;
  case 'export':{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='Ritmo-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);break}
  case 'import':$('#file').click();break;
- default:socialAction(action,arg,extra,b)
+ default:if(/Cardio$|^cardioPlan$/.test(action))cardioAction(action,arg,extra);else socialAction(action,arg,extra,b)
  }
 });
 function statusText(txt){offline=txt;$$('.offline').forEach(s=>s.textContent=txt)}

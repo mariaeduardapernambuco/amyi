@@ -1,4 +1,4 @@
-const CACHE='ritmo-shell-v6',assets=['./','./index.html','./app.js','./circle.js','./plan.js','./ritmo.css','./style.css','./manrope-400.woff','./manrope-700.woff','./icon192.png','./icon512.png','./apple.png','./manifest.webmanifest'];
+const CACHE='ritmo-shell-v7',assets=['./','./index.html','./app.js','./circle.js','./plan.js','./cardio.js','./ritmo.css','./style.css','./manrope-400.woff','./manrope-700.woff','./icon192.png','./icon512.png','./apple.png','./manifest.webmanifest'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(CACHE);
  await c.addAll(assets.map(p=>new Request(p,{cache:'reload'})));

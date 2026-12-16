@@ -1,13 +1,29 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ritmo • Treinos e alimentação</title>
-<meta name="theme-color" content="#f8f8fc">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ritmo · Treinos e alimentação</title>
+<meta name="theme-color" content="#f7f4ed">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ritmo">
-<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple.png"><link rel="icon" href="./icon192.png">
-<link rel="stylesheet" href="./style.css"><script src="./app.js" defer></script>
-</head><body><header><div class="wrap bar" id="top"></div></header>
-<main class="wrap" id="main"></main>
-<dialog id="modal"></dialog><div id="toast" role="status"></div>
-</body></html>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./apple.png">
+<link rel="icon" href="./icon192.png">
+<link rel="preload" href="./manrope-400.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./ritmo.css">
+<script src="./plan.js" defer></script>
+<script src="./circle.js" defer></script>
+<script src="./app.js" defer></script>
+</head>
+<body lang="pt-BR">
+<header><div class="wrap bar" id="top"></div></header>
+<main class="wrap" id="main">
+ <div class="skeleton" role="status"><span class="shimmer">Carregando o Ritmo…</span><i></i><i></i><i></i></div>
+ <noscript>Ative o JavaScript para abrir o Ritmo.</noscript>
+</main>
+<dialog id="modal"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

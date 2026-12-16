@@ -36,47 +36,161 @@ const today=()=>iso(new Date()), date=s=>new Date(s+'T12:00:00'), fmt=(s,options
 function shift(s,n){const d=date(s);d.setDate(d.getDate()+n);return iso(d)}
 const meals=['Café da manhã','Almoço','Lanche','Jantar'],foodIcons=['coffee','bowl','apple','moon'];
 const makeEx=(name,sets=3,reps=10,kg='')=>({name,sets,reps,kg});
-const initial=()=>({v:1,name:'Duda',social:false,game:false,plans:[{id:'a',name:'Pernas e glúteos',ex:['Agachamento livre','Leg press 45°','Elevação pélvica','Cadeira extensora','Mesa flexora','Panturrilha em pé'].map(n=>makeEx(n))}],days:{},current:'a',active:null});
-let db=initial(),tab=0,day=today(),timer,storageOK=true,offline='Preparando acesso offline…',ready=false;
-try{const data=localStorage.getItem(key);if(data)db=JSON.parse(data)}catch{storageOK=false}
+const initial=()=>({v:1,name:'Visitante',social:false,game:false,plans:[{id:'a',name:'Pernas e glúteos',ex:['Agachamento livre','Leg press 45°','Elevação pélvica','Cadeira extensora','Mesa flexora','Panturrilha em pé'].map(n=>makeEx(n))}],days:{},current:'a',active:null});
+let known=false,db=initial(),tab=0,day=today(),timer,storageOK=true,offline='Preparando acesso offline…',ready=false;
+try{const data=localStorage.getItem(key);if(data){db=JSON.parse(data);known=true}}catch{storageOK=false}
 const modal=$('#modal');
-function toast(msg){const t=$('#toast');(modal.open?modal:document.body).append(t);t.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>t.textContent='',3000)}
+Object.assign(paths,{
+ people:'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M17 5a3.5 3.5 0 0 1 0 7m1 3q4 1 4 5',
+ heart:'M12 21 3.7 13a5.8 5.8 0 1 1 8.3-8 5.8 5.8 0 1 1 8.3 8Z',
+ comment:'M21 11a9 8 0 0 1-9 8q-2 0-4-.8L3 20l1.4-4.7A9 8 0 1 1 21 11Z',
+ trash:'M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7',
+ arrow:'M5 12h14m-6-6 6 6-6 6'
+});
+function wave(){
+ return '<span class="wave" aria-label="ritmo.">'+Array.from('ritmo.',(ch,i)=>'<i aria-hidden="true" style="--i:'+i+'">'+ch+'</i>').join('')+'</span>'
+}
+function shoe(){
+ return `<svg class="drawing" viewBox="0 0 188 143" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+ <circle cx="108" cy="65" r="53" fill="var(--beige)" stroke="none"/>
+ <g transform="rotate(-18 90 88)">
+ <path d="M20 72Q17 54 25 51L35 49Q42 70 66 65L74 44Q79 39 87 50L116 81Q126 89 149 94Q169 98 169 111Q146 121 102 113L20 98Q14 95 20 72Z" fill="var(--paper)"/>
+ <path d="M19 91Q29 84 42 90L99 103Q141 114 169 104Q176 108 171 116Q153 130 104 119L20 104Q14 102 19 91Z" fill="var(--paper)"/>
+ <path d="M21 65Q43 68 47 89M30 97l-1 7m10-5-1 7m10-6-1 7m10-6-1 7m75 7-1 7m10-7-1 7m10-8-1 7M69 66l15-12M82 70l10-10M90 77l10-9M100 84l9-8M108 103q9-12 24-13M49 88q14-21 29-13l26 21"/>
+ <path d="M56 91l12-11m0 14 11-11m1 14 9-9" stroke-width="4"/>
+ <path d="M78 51C51 33 61 24 68 29Q73 31 78 51C87 16 109 38 78 51Z"/>
+ </g>
+ <path d="M12 108h14m-21 10h16m13 14h57m9 0h24M143 24v18m-9-9h18m6 14h10m-5-5v10" stroke="var(--gold)"/>
+ </svg>`
+}
+function tabLabel(label,action,active,image=''){
+ return `<button type="button" data-do="${action}" aria-label="${label}" ${active?'aria-current="page"':''} class="${active?'active':''}">${image?icon(image):''}<span class="tab" data-text="${label}"><span>${label}</span></span></button>`
+}
+function topbar(){
+ const labels=['Início','Treinos','Nutrição','Histórico','Pessoas'];
+ return `<button class="logo" data-do="today" aria-label="Ritmo, voltar para hoje"><span class="wordmark">${brand}</span></button>
+ <nav aria-label="Navegação principal">${labels.map((l,i)=>tabLabel(l,'tab:'+i,tab===i,['home','gym','meal','history','people'][i])).join('')}</nav>
+ <div class="row">${btn(esc(Array.from(db.name)[0].toUpperCase()),'settings','avatar','','Perfil')}
+ <button class="burger icon" data-do="menu" aria-label="Menu" aria-controls="dropdown" aria-expanded="false"><span></span><span></span><span></span></button>
+ <div id="dropdown" inert>
+ ${btn('Meu dia','today','itempick','home')}${btn('Montar semana','quiz','itempick','gym')}
+ ${btn('Pessoas e resenhas','tab:4','itempick','people')}${btn('Curtidas','feed:2','itempick','heart')}
+ ${btn('Configurações','settings','itempick','settings')}</div></div>`
+}
+function toggleMenu(open){
+ const b=$('.burger'), box=$('#dropdown');
+ if(!b||!box)return;
+ b.setAttribute('aria-expanded',String(open));box.inert=!open;
+ box.classList.toggle('shown',open)
+}
+document.addEventListener('click',e=>{if(!e.target.closest('.burger'))toggleMenu(false)},true);
+document.addEventListener('focusin',e=>{if(!e.target.closest('.burger,#dropdown'))toggleMenu(false)});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&$('#dropdown.shown')){toggleMenu(false);$('.burger').focus()}
+});
+function shake(el){
+ if(!el)return;
+ el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake')
+}
+document.addEventListener('invalid',e=>shake(e.target),true);
+function toast(msg){
+ if(/^(Informe|Inclua|Verifique|Marque|Preencha|Arquivo inválido|Link inválido|Escolha hoje)/.test(msg))shake(modal.open?modal:$('#main'));
+ const t=$('#toast');
+ (modal.open?modal:document.body).append(t);
+ t.textContent=msg;clearTimeout(timer);
+ t.classList.remove('leaving','arriving');void t.offsetWidth;t.classList.add('arriving');
+ timer=setTimeout(()=>{
+  t.classList.replace('arriving','leaving');
+  timer=setTimeout(()=>{t.textContent='';t.classList.remove('leaving')},220)
+ },3000)
+}
+const visibleCards='IntersectionObserver' in window?new IntersectionObserver(entries=>{
+ entries.forEach(({target,isIntersecting})=>{
+  if(isIntersecting){target.classList.add('revealed');visibleCards.unobserve(target)}
+ })
+},{threshold:0}):null;
+let prevView=-1;
+function decorate(){
+ const main=$('#main');
+ if(tab!==prevView){
+  main.classList.remove('zoom');void main.offsetWidth;main.classList.add('zoom');prevView=tab
+ }
+ if(visibleCards){
+  visibleCards.disconnect();
+  $$('#main .card,#main .hero').forEach(el=>{
+   if(el.getBoundingClientRect().top>=innerHeight)visibleCards.observe(el)
+  })
+ }
+}
+function fileLabel(name){
+ const dot=name.lastIndexOf('.'), split=dot>0?dot:name.length;
+ return '<div class="filename" title="'+esc(name)+'"><span class="name">'+esc(name.slice(0,split))+'</span><span class="ext">'+esc(name.slice(split))+'</span></div>'
+}
+
 function save(){try{localStorage.setItem(key,JSON.stringify(db));storageOK=true;return true}catch{storageOK=false;toast('Sem espaço ou acesso ao armazenamento. Exporte um backup.');return false}}
 const blank=()=>({water:0,meals:[],sessions:[]}),read=(d=day)=>db.days[d]||blank(),record=()=>db.days[day]??=blank();
-const plan=()=>db.plans.find(p=>p.id===read().plan)||db.plans.find(p=>p.id===db.current)||db.plans[0];
+const plan=()=>db.plans.find(p=>p.id===read().plan)||db.plans.find(p=>p.id===plannedId(day))||db.plans.find(p=>p.id===db.current)||db.plans[0];
 const isActive=()=>db.active&&db.active.date===day;
 const minutes=p=>Math.max(5,Math.round(p.ex.reduce((a,e)=>a+e.sets,0)*2.5/5)*5);
 function show(title,body){
  document.body.append($('#toast'));modal.innerHTML='<div class="spread"><h2 id="dialogTitle">'+esc(title)+'</h2>'+ic('x','close','Fechar')+'</div>'+body;
  modal.setAttribute('aria-labelledby','dialogTitle');if(!modal.open)modal.showModal();modal.scrollTop=0;
 }
-function dismiss(){document.body.append($('#toast'));modal.close();modal.innerHTML=''}
+function dismiss(){document.body.append($('#toast'));modal.close();modal.innerHTML='';if(location.hash.startsWith('#ritmo='))queueMicrotask(incoming)}
 modal.oncancel=e=>{e.preventDefault();dismiss()};
 function refresh(msg){const ok=save();dismiss();render();if(msg&&ok)toast(msg)}
 function goto(t){tab=+t;dismiss();render();window.scrollTo(0,0)}
 function choose(d){day=d;goto(tab===2?2:0)}
+const brand = 'ritmo<span>.</span>';
+function welcome(){
+ document.body.classList.add('intro');
+ const main=$('#main');
+ main.innerHTML=`<section class="welcome">
+  <h1 class="wordmark">${wave()}</h1>${shoe()}
+  <p>Treino, alimentação e água, no seu ritmo.</p>
+  <p class="info">Seus registros ficam neste aparelho. Depois do primeiro acesso, você pode usar o app sem internet.</p>
+  <button class="solid full" id="enter">Começar no aparelho</button>
+ </section>`;
+ $('#enter').onclick=()=>{
+  main.innerHTML=`<form class="welcome" id="profile">
+   <div class="wordmark">${brand}</div>
+   <h1>Como podemos te chamar?</h1>
+   <p>O nome aparece na saudação e pode ser alterado no perfil.</p>
+   <label>Nome<input name="nickname" autocomplete="nickname" maxlength="32" placeholder="Seu nome" value=""></label>
+   <button class="solid full" type="submit">Começar</button>
+  </form>`;
+  $('#profile').onsubmit=e=>{
+   e.preventDefault();
+   db.name=e.target.elements.nickname.value.trim()||db.name;
+   save();render();incoming();window.scrollTo(0,0);
+  };
+ };
+}
+
 function render(){
- const labels=['Início','Treinos','Alimentação','Histórico'];
- $('#top').innerHTML=`<button class="logo" data-do="today"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="7.5" stroke-linecap="round"><path d="M7 24l5-10m2 17L26 7m2 18 5-10"/></svg>Ritmo</button><nav>${labels.map((l,i)=>btn(l,'tab:'+i,tab===i?'active':'',['home','gym','meal','history'][i])).join('')}</nav><div class="row">${ic('settings','settings','Configurações')}${btn(esc(Array.from(db.name)[0].toUpperCase()),'settings','avatar','','Perfil')}</div>`;
+ document.body.classList.remove('intro');
+ $('#top').innerHTML=topbar();
  const curr=day===today(),dow=fmt(day,{weekday:'long',day:'numeric',month:'long'});
  const monday=shift(day,-((date(day).getDay()+6)%7));
- const calendar=`<div class="title"><div><h1>${tab===2?'Alimentação':curr?'Olá, '+esc(db.name)+'!':'Meu diário'}</h1><p>${dow[0].toUpperCase()+dow.slice(1)}${date(day).getFullYear()!==new Date().getFullYear()?' de '+date(day).getFullYear():''}</p></div><div class="row">${curr?'':btn('Hoje','today','link')}${btn('<span>Calendário</span>','calendar','outline','calendar','Calendário')}</div></div>
+ const calendar=`<div class="title"><div><h1>${tab===2?'Nutrição':curr?'Olá, '+esc(db.name)+'!':'Meu diário'}</h1><p>${dow[0].toUpperCase()+dow.slice(1)}${date(day).getFullYear()!==new Date().getFullYear()?' de '+date(day).getFullYear():''}</p></div><div class="row">${curr?'':btn('Hoje','today','link')}${btn('<span>Calendário</span>','calendar','outline','calendar','Calendário')}</div></div>
  <div class="week">${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map((w,i)=>{let d=shift(monday,i);return btn(w+'<b>'+date(d).getDate()+'</b>'+(read(d).sessions.length?'<i></i>':''),'date:'+d,d===day?'picked':'','',w+' '+fmt(d))}).join('')}</div>`;
  const main=$('#main');
- main.innerHTML=(tab===0||tab===2?calendar:'')+(tab===1?training():tab===2?'<div class="narrow stack">'+food()+water()+'</div>':tab===3?historyPage():dashboard())+`<button class="status" data-do="settings">${icon(ready?'offline':'settings')}<span class="offline">${esc(offline)}</span></button>`;
+ main.innerHTML=(tab===0||tab===2?calendar:'')+(tab===1?training():tab===2?'<div class="narrow stack">'+macros()+waterPanel()+food()+'</div>':tab===3?historyPage():tab===4?community():dashboard())+`<button class="status" data-do="settings">${icon(ready?'offline':'settings')}<span class="offline">${esc(offline)}</span></button>`;
+ decorate();
  if(!storageOK)main.insertAdjacentHTML('afterbegin','<p class="danger">Armazenamento indisponível. Faça um backup antes de sair.</p>')
 }
 function hero(){
+ if(isRestDay())return '<section class="hero">'+shoe()+'<div class="kicker">Seu plano</div><h2>Dia de descanso</h2><p>Recupere-se no seu ritmo.</p>'+btn('Escolher ficha','pick','start','list')+'</section>';
  const p=isActive()?db.active.plan:plan();
  if(!p)return '<div class="hero"><h2>Seu primeiro treino</h2>'+btn('Gerar treino','generate','start','plus')+'</div>';
- return `<section class="hero"><div class="kicker">${icon('gym')}${isActive()?'Treino em andamento':read().sessions.length?'Treinar novamente':'Treino do dia'}</div><h2>${esc(p.name)}</h2><div class="meta"><span>${icon('list')}${p.ex.length} exercício${p.ex.length>1?'s':''}</span><span>${icon('time')}~${minutes(p)} min</span></div>${day>today()?btn('Escolher ficha','pick','start','list'):btn(isActive()?'Continuar treino':'Iniciar treino','start','start','play')}</section>`
+ return `<section class="hero">${shoe()}<div class="kicker">${icon('gym')}${isActive()?'Treino em andamento':read().sessions.length?'Treinar novamente':'Treino do dia'}</div><h2 title="${esc(p.name)}">${esc(p.name)}</h2><div class="meta"><span>${icon('list')}${p.ex.length} exercício${p.ex.length>1?'s':''}</span><span>${icon('time')}~${minutes(p)} min</span></div>${day>today()?btn('Escolher ficha','pick','start','list'):btn(isActive()?'Continuar treino':'Iniciar treino','start','start','play')}</section>`
 }
 function exerciseList(p){
  return '<section class="card exerciseList"><div class="spread"><h2>Exercícios</h2>'+btn('Editar ficha','edit:'+p.id,'link','edit')+'</div>'+p.ex.map((e,i)=>'<div class="line">'+tile('gym')+'<div class="grow"><strong>'+esc(e.name)+'</strong><small>'+e.sets+' séries × '+e.reps+' repetições'+(e.kg!==''?' · '+e.kg+' kg':'')+'</small></div>'+ic('swap','swap:'+p.id+':'+i,'Trocar '+e.name)+'</div>').join('')+'</section>'
 }
 function dashboard(){
  const n=Object.values(db.days).reduce((a,d)=>a+d.sessions.length,0);
- return `<div class="columns dashboard"><div class="stack">${db.game?'<div class="card row">'+tile('star','t0')+'<div><strong>Nível '+(1+Math.floor(n/5))+' · '+n*20+' pontos</strong><small>'+ (5-n%5)+' treino(s) para subir de nível</small></div></div>':''}${hero()}<div class="spread shortcuts">${btn('Trocar ficha','pick','link','swap')}${btn('Gerar treino','generate','link','plus')}</div>${read().sessions.length?sessionList(day):''}${plan()?exerciseList(plan()):''}</div><div class="stack">${food()}${water()}</div></div>`
+ return `<div class="columns dashboard"><div class="stack">${db.game?'<div class="card row">'+tile('star','t0')+'<div><strong>Nível '+(1+Math.floor(n/5))+' · '+n*20+' pontos</strong><small>'+ (5-n%5)+' treino(s) para subir de nível</small></div></div>':''}${hero()}<div class="spread shortcuts">${btn('Trocar ficha','pick','link','swap')}${btn(db.routine?'Minha semana':'Montar semana',db.routine?'tab:1':'quiz','link',db.routine?'calendar':'plus')}</div>${read().sessions.length?sessionList(day):''}${plan()&&!isRestDay()?exerciseList(plan()):''}</div><div class="stack">${waterPanel()}${food()}</div></div>`
 }
 function food(){
  const list=read().meals;
@@ -85,13 +199,10 @@ function food(){
  return '<div class="line">'+tile(foodIcons[i],'t'+i)+'<div class="grow"><strong>'+m+'</strong>'+(entries.length?entries.map(e=>'<button class="full" data-do="mealedit:'+e.id+'"><small>'+esc(e.time)+' · '+esc(e.text)+'</small></button>').join(''):'<small>Sem registro</small>')+'</div>'+ic('plus','meal:'+i,'Adicionar '+m,'circle')+'</div>'
  }).join('')+'</section>'
 }
-function water(){
- const ml=read().water;
- return '<section class="card water"><div class="spread"><div class="row">'+tile('drop')+'<div><h3>Água</h3><small>'+ml.toLocaleString('pt-BR')+' ml</small></div></div><div class="row">'+ic('minus','water:-250','Remover 250 ml','circle')+btn('250 ml','water:250','link','plus','Adicionar 250 ml')+'</div></div></section>'
-}
+
 function training(){
  const p=plan();
- return '<div class="narrow stack"><div class="title" style="margin-bottom:0"><h1>Meus treinos</h1>'+btn('Gerar treino','generate','solid','plus')+'</div>'+(db.active?btn('Retomar '+esc(db.active.plan.name),'resume','soft','play'):'')+'<div class="card"><div class="spread"><h2>Fichas</h2>'+btn('Criar ficha','new','link','plus')+'</div>'+db.plans.map(x=>'<div class="line">'+tile('gym')+'<div class="grow"><strong>'+esc(x.name)+'</strong><small>'+x.ex.length+' exercícios · ~'+minutes(x)+' min</small></div>'+btn(x===p?'Ativa':'Usar','use:'+x.id,x===p?'soft':'outline')+ic('edit','edit:'+x.id,'Editar '+x.name)+'</div>').join('')+'</div>'+(p?hero()+exerciseList(p):'')+'</div>'
+ return '<div class="narrow stack"><div class="title" style="margin-bottom:0"><h1>Meus treinos</h1>'+btn('Ficha avulsa','generate','soft','plus')+'</div>'+routinePanel()+(db.active?btn('Retomar '+esc(db.active.plan.name),'resume','soft','play'):'')+'<div class="card"><div class="spread"><h2>Fichas</h2>'+btn('Criar ficha','new','link','plus')+'</div>'+db.plans.map(x=>'<div class="line">'+tile('gym')+'<div class="grow"><strong>'+esc(x.name)+'</strong><small>'+x.ex.length+' exercícios · ~'+minutes(x)+' min</small></div>'+btn(x===p&&!isRestDay()?'Ativa':'Usar','use:'+x.id,x===p&&!isRestDay()?'soft':'outline')+ic('edit','edit:'+x.id,'Editar '+x.name)+'</div>').join('')+'</div>'+(p?hero()+(isRestDay()?'':exerciseList(p)):'')+'</div>'
 }
 function sessionList(d){
  return '<section class="card"><h3>Treinos concluídos</h3>'+read(d).sessions.map(s=>'<div class="line">'+tile('check','t1')+'<div class="grow"><strong>'+esc(s.name)+'</strong><small>'+s.ex.length+(s.ex.length===1?' exercício':' exercícios')+' · '+s.min+' min</small></div>'+btn('Ver treino','detail:'+d+':'+s.id,'link')+'</div>').join('')+'</section>'
@@ -155,8 +266,8 @@ function generator(){
  return Array.from({length:Math.max(...a.map(b=>b.length))},(_,i)=>a.map(b=>b[i])).flat().filter(Boolean)
  }
  function choices(){
- $('#choices').innerHTML=pool().map((n,i)=>'<button type="button" class="spread itempick" data-choice="'+i+'">'+n+'<small>'+['Livre','Prioridade','Excluído'][prefs[n]||0]+'</small></button>').join('');
- $$('[data-choice]').forEach(b=>b.onclick=()=>{const n=pool()[b.dataset.choice];prefs[n]=((prefs[n]||0)+1)%3;b.querySelector('small').textContent=['Livre','Prioridade','Excluído'][prefs[n]];b.style.color=['','#5237cd','#bb3149'][prefs[n]]})
+ $('#choices').innerHTML=pool().map((n,i)=>'<button type="button" class="spread itempick" data-state="'+(prefs[n]||0)+'" data-choice="'+i+'">'+n+'<small>'+['Livre','Prioridade','Excluído'][prefs[n]||0]+'</small></button>').join('');
+ $$('[data-choice]').forEach(b=>b.onclick=()=>{const n=pool()[b.dataset.choice];prefs[n]=((prefs[n]||0)+1)%3;b.querySelector('small').textContent=['Livre','Prioridade','Excluído'][prefs[n]];b.dataset.state=prefs[n]})
  }
  $('#form [name=focus]').onchange=$('#form [name=equipment]').onchange=choices;choices()
 }
@@ -164,7 +275,7 @@ function editor(p={name:'',ex:[makeEx('')]},generated=false){
  form(generated?'Revisar treino':p.id?'Editar ficha':'Criar ficha',field('Nome da ficha','name',p.name,'text','required maxlength="55" placeholder="Ex.: Treino A"')+'<div class="fields" id="exs"></div>'+btn('Adicionar exercício','addEx','soft','plus')+(p.id?btn('Excluir ficha','deletePlan:'+p.id,'danger'):'')+'<small>As alterações valem para os próximos treinos. A sessão em andamento mantém a ficha original.</small>','Salvar ficha',f=>{
  const ex=$$('.editrow').map(r=>{const [n,s,rp,k]=[...r.querySelectorAll('input')].map(i=>i.value);return makeEx(n.trim(),+s,+rp,k===''?'':+k)});
  if(!f.name.trim()||!ex.length||ex.some(x=>!x.name))return toast('Preencha o nome da ficha e dos exercícios.');
- const item={name:f.name.trim(),id:p.id||uid(),ex};
+ const item={name:f.name.trim(),id:p.id||uid(),ex,auto:!!p.auto};
  if(p.id)db.plans[db.plans.indexOf(p)]=item;else db.plans.push(item);
  db.current=item.id;record().plan=item.id;refresh('Ficha salva')
  });
@@ -194,7 +305,8 @@ function session(){
  $$('.session .set[data-i]').forEach(row=>{
  const s=a.sets[row.dataset.i][row.dataset.j],[r,k]=row.querySelectorAll('input');
  row.oninput=()=>{s.reps=r.value;s.kg=k.value;save()};
- row.querySelector('button').onclick=()=>{if(!s.done&&(!+r.value||!r.checkValidity()||!k.checkValidity()))return toast('Verifique as repetições e a carga.');s.done=!s.done;row.classList.toggle('done',s.done);row.querySelector('button').className=s.done?'solid':'outline';save();count()}
+ row.querySelector('button').setAttribute('aria-pressed',String(s.done));
+ row.querySelector('button').onclick=()=>{if(!s.done&&(!+r.value||!r.checkValidity()||!k.checkValidity()))return toast('Verifique as repetições e a carga.');s.done=!s.done;row.querySelector('button').setAttribute('aria-pressed',String(s.done));row.classList.toggle('done',s.done);row.querySelector('button').className=s.done?'solid':'outline';save();count()}
  });
  $('#work').onsubmit=ev=>{
  ev.preventDefault();
@@ -214,16 +326,16 @@ function detail(d,id,sharing=false){
 }
 function settings(){
  const toggles=[['game','Gamificação','20 pontos por treino concluído e um nível a cada cinco treinos.'],['social','Compartilhar com amigos','Exibe a opção de compartilhar no histórico. Você escolhe o conteúdo e o destinatário.']];
- show('Configurações','<div class="fields">'+field('Como quer ser chamada?','nickname',db.name,'text','maxlength="24" required')+'<div>'+toggles.map(([k,l,t])=>'<div class="line"><div class="grow"><strong>'+l+'</strong><small>'+t+'</small></div><button type="button" role="switch" aria-label="'+l+'" aria-checked="'+db[k]+'" class="switch" data-do="toggle:'+k+'"></button></div>').join('')+'</div><div><h3>Uso offline</h3><small class="offline">'+esc(offline)+'</small><small>Para instalar no iPhone, abra no Safari, toque em Compartilhar e em Adicionar à Tela de Início. Abra pelo ícone com internet na primeira vez.</small></div><div><h3>Seus dados</h3><small>Ficam neste navegador ou app, sem sincronização. Limpar os dados pode apagar o histórico. Guarde o backup em um lugar privado.</small></div><div class="actions">'+btn('Exportar backup','export')+btn('Importar backup','import')+'</div><input type="file" id="file" accept=".json,application/json" hidden style="display:none">'+btn('Concluir','saveSettings','solid')+'</div>');
+ show('Configurações','<div class="fields">'+field('Como podemos te chamar?','nickname',db.name,'text','maxlength="24" required')+'<div>'+toggles.map(([k,l,t])=>'<div class="line"><div class="grow"><strong>'+l+'</strong><small>'+t+'</small></div><button type="button" role="switch" aria-label="'+l+'" aria-checked="'+db[k]+'" class="switch" data-do="toggle:'+k+'"></button></div>').join('')+'</div><div><h3>Uso offline</h3><small class="offline">'+esc(offline)+'</small><small>Para instalar no iPhone, abra no Safari, toque em Compartilhar e em Adicionar à Tela de Início. Abra pelo ícone com internet na primeira vez.</small></div><div><h3>Seus dados</h3><small>Ficam neste navegador ou app, sem sincronização. Limpar os dados pode apagar o histórico. Guarde o backup em um lugar privado.</small></div><div class="actions">'+btn('Exportar backup','export')+btn('Importar backup','import')+'</div><input type="file" id="file" accept=".json,application/json" hidden style="display:none">'+btn('Concluir','saveSettings','solid')+'</div>');
  $('[name=nickname]').onchange=ev=>{db.name=ev.target.value.trim()||db.name;save();render()};
  $('#file').onchange=async e=>{
  try{
  const f=e.target.files[0];if(!f)return;
- const data=JSON.parse(await f.text());validate(data);
+ const data=JSON.parse(await f.text());validate(data);verifyExtra(data);
  confirmBox('Restaurar backup?','Substitui os dados atuais por '+data.plans.length+' ficha(s) e '+Object.keys(data.days).length+' dia(s) do arquivo.',()=>{
  const prev=db;db=data;db.social=false;
  if(!save()){db=prev;return}day=today();goto(0);toast('Backup restaurado. Compartilhamento desligado.')
- },'Restaurar')
+ },'Restaurar',f.name)
  }catch{toast('Arquivo inválido. Selecione um backup do Ritmo.')}
  }
 }
@@ -238,8 +350,8 @@ function validate(b){
  }
  if(b.active){let a=b.active;check(validPlan(a.plan)&&dayOK(a.date)&&Number.isFinite(a.start)&&arr(a.sets)&&a.plan.ex.every((e,i)=>arr(a.sets[i])&&a.sets[i].length===e.sets&&a.sets[i].every(z=>kg(z.kg)&&typeof z.done==='boolean'&&(z.reps===''||num(+z.reps,999)))))}
 }
-function confirmBox(title,msg,handler,label='Excluir'){
- show(title,'<p>'+esc(msg)+'</p><div class="actions pad">'+btn('Cancelar','close')+btn(label,'confirm','danger')+'</div>');$('[data-do=confirm]').onclick=handler
+function confirmBox(title,msg,handler,label='Excluir',file=''){
+ show(title,(file?fileLabel(file):'')+'<p>'+esc(msg)+'</p><div class="actions pad">'+btn('Cancelar','close')+btn(label,'confirm','danger')+'</div>');$('[data-do=confirm]').onclick=handler
 }
 function share(txt){
  if(!db.social)return;
@@ -260,7 +372,14 @@ document.addEventListener('click',event=>{
  case 'meal':mealEditor(arg);break;
  case 'mealedit':mealEditor(null,arg);break;
  case 'removeMeal':confirmBox('Excluir refeição?','O registro será removido do diário.',()=>{record().meals=read().meals.filter(m=>m.id!==arg);refresh('Refeição excluída')});break;
- case 'water':if(day>today())return toast('Escolha hoje ou uma data passada.');record().water=Math.max(0,read().water+Number(arg));refresh();break;
+ case 'menu':toggleMenu(b.getAttribute('aria-expanded')!=='true');break;
+ case 'hydration':hydration();break;
+ case 'water':addWater(+arg);break;
+ case 'customWater':customWater();break;
+ case 'nutrition':nutrition();break;
+ case 'science':science();break;
+ case 'quiz':routineQuiz();break;
+ case 'viewplan':if(p)show(p.name,exerciseList(p));break;
  case 'generate':generator();break;
  case 'new':editor();break;
  case 'edit':editor(p);break;
@@ -282,6 +401,7 @@ document.addEventListener('click',event=>{
  case 'shareday':share('Ritmo · '+fmt(arg)+'\n'+read(arg).sessions.map(s=>s.name+' · '+s.min+' min').join('\n')+'\n'+read(arg).meals.length+' registro(s) de alimentação · '+read(arg).water+' ml de água');break;
  case 'export':{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='Ritmo-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);break}
  case 'import':$('#file').click();break;
+ default:socialAction(action,arg,extra,b)
  }
 });
 function statusText(txt){offline=txt;$$('.offline').forEach(s=>s.textContent=txt)}
@@ -295,14 +415,15 @@ async function setupOffline(){
  channel.port1.onmessage=e=>{
  clearTimeout(timeout);ready=e.data;
  statusText(ready?'Disponível offline':'Arquivos incompletos. Reconecte e abra novamente.');
- if(ready&&!localStorage.getItem('ritmo-offline-ok')){toast('Pronto para usar offline');localStorage.setItem('ritmo-offline-ok','1')}
+ if(ready&&!document.body.classList.contains('intro')&&!modal.open&&!localStorage.getItem('ritmo-offline-ok')){toast('Pronto para usar offline');localStorage.setItem('ritmo-offline-ok','1')}
  };
  reg.active.postMessage('check',[channel.port2])
  }catch{statusText('Offline indisponível. Abra o site por HTTPS e permita o armazenamento.')}
 }
 let last=today();
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden&&last!==today()){if(day===last&&!modal.open&&!db.active)day=today();last=today();render()}
+ if(!document.hidden&&last!==today()){if(day===last&&!modal.open&&!db.active)day=today();last=today();if(!document.body.classList.contains('intro'))render()}
 });
 window.addEventListener('storage',e=>{if(e.key===key&&e.newValue&&!modal.open){db=JSON.parse(e.newValue);render()}});
-render();setupOffline()
+if(known){render();incoming()}else welcome();
+setupOffline()

@@ -130,9 +130,47 @@ const moves=[
  ['Tríceps na polia','Tríceps francês com halter','Flexão fechada na parede'],
  ['Cadeira extensora','Agachamento sumô com halter','Agachamento com pausa'],
  ['Voador','Crucifixo com halteres no chão','Flexão inclinada em apoio firme'],
- ['Remada articulada','Remada com dois halteres','Elevação de braços em T deitada']
+ ['Remada articulada','Remada com dois halteres','Elevação de braços em T deitada'],
+ ['Cadeira abdutora','Abdução de quadril de lado','Abdução de quadril de lado'],
+ ['Elevação lateral na polia','Elevação lateral com halteres','Elevação de braços em Y deitada'],
+ ['Afundo reverso com halteres','Afundo reverso com apoio','Afundo reverso com apoio'],
+ ['Dead bug','Dead bug','Abdominal reverso'],
+ ['Flexora sentada','Flexão de joelhos com toalha deslizante','Flexão de joelhos com toalha deslizante'],
+ ['Levantamento romeno com halteres','Levantamento romeno em base alternada','Inclinação de tronco com quadril para trás'],
+ ['Voador inverso','Crucifixo inverso com halteres','Elevação em W com pausa'],
+ ['Agachamento no banco','Agachamento com halter até o banco','Agachamento com base ampla']
 ];
-const scheduleDays=[[0,3],[0,2,4],[0,1,3,4]];
+const scheduleDays=[[0,3],[0,2,4],[0,1,3,4],[0,1,2,3,4]];
+const durations=[30,45,60,80];
+const fiveDays=[
+ ['Quadríceps e abdômen',[0,1,9,10,13,19]],
+ ['Superiores · peito e ombros',[4,6,8,7,14,12,17]],
+ ['Posteriores e glúteos',[3,2,16,21,9,10]],
+ ['Superiores · costas e braços',[7,5,15,4,22,11,12]],
+ ['Pernas e glúteos',[23,20,18,9,16,19]]
+];
+function timing(p){
+ if(p.targetMin!==80)return '';
+ return `<section class="timebox">
+ <div class="spread"><strong>80 minutos</strong><small>Tempo planejado</small></div>
+ <div class="segments" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+ <div class="block"><b>10 min</b> Aquecimento leve</div>
+ <div class="block"><b>55 min</b> Musculação com intervalos</div>
+ <div class="block"><b>10 min</b> Caminhada ou bicicleta</div>
+ <div class="block"><b>5 min</b> Volta à calma</div>
+ <small>Ajuste o ritmo à sua recuperação. Não precisa acrescentar séries para preencher o tempo.</small></section>`
+}
+function fivePreset(){
+ const [goal,experience,,gear]=db.routine?.answers||[0,0,3,0,3];
+ routineQuiz([goal,experience,3,gear,3])
+}
+function openPreset(){
+ const here=new URL(location.href);
+ if(here.searchParams.get('plano')!=='5x80'||modal.open||document.body.classList.contains('intro'))return;
+ here.searchParams.delete('plano');
+ history.replaceState(null,'',here.pathname+here.search+here.hash);
+ goto(1);fivePreset()
+}
 const weekdays=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
 function makeRoutine(q){
  const [goal,experience,days,equipment,duration]=q;
@@ -141,31 +179,34 @@ function makeRoutine(q){
  const split=[[0,2,3,9,10,13],[4,6,8,7,11,12,14],[1,3,2,9,10,13],[5,7,8,6,12,11,14]];
  const strength=goal===2&&experience>0&&equipment!==2;
  const sets=!experience||duration===0?2:3;
- const maxMoves=[4,5,7][duration];
- return (count===4?split:full.slice(0,count)).map((ids,i)=>{
-  const label=count===4?['Inferiores A','Superiores A','Inferiores B','Superiores B'][i]:'Corpo inteiro '+('ABC'[i]);
+ const maxMoves=[4,5,7,7][duration];
+ const templates=count===5?fiveDays.map(([,ids])=>ids):count===4?split:full.slice(0,count);
+ return templates.map((ids,i)=>{
+  const label=count===5?fiveDays[i][0]:count===4?['Inferiores A','Superiores A','Inferiores B','Superiores B'][i]:'Corpo inteiro '+('ABC'[i]);
   const ex=ids.slice(0,maxMoves).map((id,j)=>{
-   const priority=goal===1&&experience&&duration===2&&j<2;
+   const priority=goal===1&&experience&&duration>=2&&j<(count===5?1:2);
    const baseReps=goal===1||id>=9?12:10;
-   return makeEx(moves[id][equipment],priority?4:sets,strength&&j<2?6:baseReps)
+   const workingSets=count===5&&j>=4?2:sets;
+   return makeEx(moves[id][equipment],priority?4:workingSets,strength&&j<2&&![2,20].includes(id)?6:baseReps)
   });
-  return {id:uid(),name:label,ex,auto:true}
+  return {id:uid(),name:label,ex,auto:true,targetMin:durations[duration]}
  })
 }
-function routineQuiz(previous=db.routine?.answers||[0,0,0,0,1]){
+function routineQuiz(previous=db.routine?.answers||[0,0,3,0,3]){
  form('Monte sua semana',`<p>Vamos adaptar os exercícios, as séries e a divisão da semana.</p>`+
  pickField('Qual é o objetivo principal?','goal',['Condicionamento geral','Ganho de massa muscular','Ganho de força'],previous[0])+
  pickField('Há quanto tempo treina com regularidade?','level',['Estou começando ou voltando','De 6 meses a 2 anos','Mais de 2 anos'],previous[1])+
- pickField('Quantos dias por semana?','days',['2 · segunda e quinta','3 · segunda, quarta e sexta','4 · segunda, terça, quinta e sexta'],previous[2])+
+ pickField('Quantos dias por semana?','days',['2 · segunda e quinta','3 · segunda, quarta e sexta','4 · seg, ter, qui e sex','5 · segunda a sexta'],previous[2])+
  pickField('Onde você treina?','gear',['Academia completa','Em casa com halteres','Em casa sem pesos'],previous[3])+
- pickField('Quanto tempo tem por sessão?','duration',['Cerca de 30 minutos','Cerca de 45 minutos','Cerca de 60 minutos'],previous[4])+
+ pickField('Quanto tempo tem por sessão?','duration',durations.map(t=>t+' minutos'),previous[4])+
  pickField('Você tem alguma limitação para treinar?','health',['Selecione uma resposta','Não tenho restrições e sou adulta(o)','Dor, lesão, gestação ou restrição médica','Sou menor de 18 anos ou tenho dúvida'])+
  '<small>Evite movimentos dolorosos. Se precisar de adaptações, use uma ficha orientada por profissional de educação física.</small>','Revisar minha semana',f=>{
  if(f.health==='0'){shake($('[name=health]'));return toast('Informe se há limitações para treinar.')}
  if(f.health!=='1')return show('Treino com orientação','<p>Peça uma avaliação individual antes de iniciar. Você pode registrar a ficha que seu profissional indicar.</p>'+btn('Cadastrar ficha','new','solid full pad'));
  const q=[+f.goal,+f.level,+f.days,+f.gear,+f.duration];
  const plans=makeRoutine(q),days=scheduleDays[q[2]];
- show('Sua semana',`<div class="fields"><p>${['Condicionamento','Hipertrofia','Força'][q[0]]} · ${plans.length} dias por semana</p>
+ show('Sua semana',`<div class="fields"><p>${['Condicionamento','Hipertrofia','Força'][q[0]]} · ${plans.length} dias × ${plans[0].targetMin} min</p>
+ ${timing(plans[0])}
  ${plans.map((p,i)=>`<details class="preview" ${i===0?'open':''}><summary>${weekdays[days[i]]} · ${p.name}</summary>${p.ex.map(e=>`<div class="line"><div class="grow">${e.name}</div><strong>${e.sets} × ${e.reps}</strong></div>`).join('')}</details>`).join('')}
  <p>Nos outros dias, descanse da musculação ou faça atividade leve conforme sua recuperação.</p>${trainingNote(q)}
  <small>O novo plano substitui as fichas automáticas anteriores. Fichas manuais, histórico e sessão em curso permanecem.</small>
@@ -192,9 +233,11 @@ function isRestDay(){
 }
 function routinePanel(){
  const r=db.routine;
+ const shortcut=r&&(r.answers[2]!==3||r.answers[4]!==3)?btn('Montar 5 dias de 80 min','five','soft full pad','calendar'):'';
  return `<section class="card routine"><div class="spread"><h2>${r?'Semana de treino':'Sua ficha semanal'}</h2>${r?btn('Refazer','quiz','link','edit'):''}</div>
- ${r?r.ids.map((id,i)=>`<div class="line"><strong>${weekdays[r.days[i]]}</strong><span class="grow">${esc(db.plans.find(p=>p.id===id)?.name||'Ficha removida')}</span>${db.plans.some(p=>p.id===id)?btn('Ver ficha','viewplan:'+id,'link'):''}</div>`).join('')+'<details><summary>Como progredir</summary>'+trainingNote(r.answers)+'</details>'+sources():
- '<p>Responda a seis perguntas para organizar exercícios, séries e repetições.</p>'+btn('Montar minha semana','quiz','solid full pad','arrow')}</section>`
+ ${shortcut}
+ ${r?'<p>'+r.days.length+' dias × '+durations[r.answers[4]]+' min'+(r.days.length===5?' · segunda a sexta':'')+'</p>'+r.ids.map((id,i)=>`<div class="line"><strong>${weekdays[r.days[i]]}</strong><span class="grow">${esc(db.plans.find(p=>p.id===id)?.name||'Ficha removida')}</span>${db.plans.some(p=>p.id===id)?btn('Ver ficha','viewplan:'+id,'link'):''}</div>`).join('')+(r.days.length===5?'<small>Sábado e domingo · descanso</small>':'')+'<details><summary>Organização e progressão</summary>'+timing({targetMin:durations[r.answers[4]]})+trainingNote(r.answers)+'</details>'+sources():
+ '<p>Comece com 5 dias de 80 min ou ajuste os dias e a duração no questionário.</p>'+btn('Montar minha semana','quiz','solid full pad','arrow')}</section>`
 }
 function verifyExtra(data){
  const valid=(ok)=>{if(!ok)throw Error('backup')};
@@ -205,9 +248,10 @@ function verifyExtra(data){
   const {age,height,level,sex,training}=data.nutrition;
   valid(data.weight&&Number.isInteger(age)&&age>=19&&age<=110&&Number.isFinite(height)&&height>=110&&height<=240&&[0,1].includes(sex)&&[0,1,2,3].includes(level)&&[0,1,2,3].includes(training))
  }
+ for(const p of [...data.plans,...(data.active?[data.active.plan]:[])])valid(p.targetMin==null||durations.includes(p.targetMin));
  if(data.routine){
   const {answers,days,ids,since}=data.routine;
-  valid(Array.isArray(answers)&&answers.length===5&&answers.every(a=>[0,1,2].includes(a)));
+  valid(Array.isArray(answers)&&answers.length===5&&answers.every((a,i)=>Number.isInteger(a)&&a>=0&&a<([3,3,scheduleDays.length,3,durations.length][i])));
   valid(Array.isArray(days)&&JSON.stringify(days)===JSON.stringify(scheduleDays[answers[2]])&&Array.isArray(ids)&&ids.length===days.length&&ids.every(i=>/^[a-z0-9]{1,60}$/.test(i))&&/^\d{4}-\d\d-\d\d$/.test(since))
  }
  Object.values(data.days).forEach(r=>valid(r.waterGoal==null||Number.isInteger(r.waterGoal)&&r.waterGoal>0));

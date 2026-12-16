@@ -131,7 +131,7 @@ function save(){try{localStorage.setItem(key,JSON.stringify(db));storageOK=true;
 const blank=()=>({water:0,meals:[],sessions:[]}),read=(d=day)=>db.days[d]||blank(),record=()=>db.days[day]??=blank();
 const plan=()=>db.plans.find(p=>p.id===read().plan)||db.plans.find(p=>p.id===plannedId(day))||db.plans.find(p=>p.id===db.current)||db.plans[0];
 const isActive=()=>db.active&&db.active.date===day;
-const minutes=p=>Math.max(5,Math.round(p.ex.reduce((a,e)=>a+e.sets,0)*2.5/5)*5);
+const minutes=p=>durations.includes(p.targetMin)?p.targetMin:Math.max(5,Math.round(p.ex.reduce((a,e)=>a+e.sets,0)*2.5/5)*5);
 function show(title,body){
  document.body.append($('#toast'));modal.innerHTML='<div class="spread"><h2 id="dialogTitle">'+esc(title)+'</h2>'+ic('x','close','Fechar')+'</div>'+body;
  modal.setAttribute('aria-labelledby','dialogTitle');if(!modal.open)modal.showModal();modal.scrollTop=0;
@@ -162,7 +162,7 @@ function welcome(){
   $('#profile').onsubmit=e=>{
    e.preventDefault();
    db.name=e.target.elements.nickname.value.trim()||db.name;
-   save();render();incoming();window.scrollTo(0,0);
+   save();render();incoming();openPreset();window.scrollTo(0,0);
   };
  };
 }
@@ -251,13 +251,14 @@ function mealEditor(type,id){
  })
 }
 function generator(){
- form('Gerar treino','<label>Foco<select name="focus">'+options(groups)+'</select></label><label>Equipamentos<select name="equipment">'+options(['Academia completa','Halteres e peso corporal','Só peso corporal'])+'</select></label><div class="row"><label>Duração aproximada<select name="duration">'+options(['20 minutos','30 minutos','45 minutos','60 minutos'],2)+'</select></label><label>Séries por exercício<select name="sets">'+options(['2 séries','3 séries','4 séries'],1)+'</select></label></div><label>Exercícios preferidos e restrições</label><small>Toque para priorizar ou excluir um exercício.</small><div id="choices" class="picklist"></div><small>A seleção é feita no aparelho. Revise a ficha e ajuste as séries e cargas com seu profissional.</small>','Montar ficha',f=>{
+ form('Gerar treino','<label>Foco<select name="focus">'+options(groups)+'</select></label><label>Equipamentos<select name="equipment">'+options(['Academia completa','Halteres e peso corporal','Só peso corporal'])+'</select></label><div class="row"><label>Duração aproximada<select name="duration">'+options(['20 minutos','30 minutos','45 minutos','60 minutos','80 minutos'],4)+'</select></label><label>Séries por exercício<select name="sets">'+options(['2 séries','3 séries','4 séries'],1)+'</select></label></div><label>Exercícios preferidos e restrições</label><small>Toque para priorizar ou excluir um exercício.</small><div id="choices" class="picklist"></div><small>A seleção é feita no aparelho. Revise a ficha e ajuste as séries e cargas com seu profissional.</small>','Montar ficha',f=>{
  const chosen=pool().filter(n=>prefs[n]!==2),priority=chosen.filter(n=>prefs[n]===1);
  if(!chosen.length)return toast('Inclua ao menos um exercício.');
- const count=Math.max(1,Math.round([20,30,45,60][f.duration]/(2.5*(+f.sets+2))));
+ const eighty=f.duration==='4';
+ const count=Math.max(1,Math.round([20,30,45,60,55][f.duration]/((eighty?3:2.5)*(+f.sets+2))));
  let picked=priority.slice();
  for(const n of chosen)if(picked.length<count&&!picked.includes(n))picked.push(n);
- editor({name:groups[f.focus],ex:picked.map(n=>makeEx(n,+f.sets+2))},true)
+ editor({name:groups[f.focus],targetMin:eighty?80:undefined,ex:picked.map(n=>makeEx(n,+f.sets+2))},true)
  });
  let prefs=Object.create(null);
  function pool(){
@@ -272,12 +273,12 @@ function generator(){
  $('#form [name=focus]').onchange=$('#form [name=equipment]').onchange=choices;choices()
 }
 function editor(p={name:'',ex:[makeEx('')]},generated=false){
- form(generated?'Revisar treino':p.id?'Editar ficha':'Criar ficha',field('Nome da ficha','name',p.name,'text','required maxlength="55" placeholder="Ex.: Treino A"')+'<div class="fields" id="exs"></div>'+btn('Adicionar exercício','addEx','soft','plus')+(p.id?btn('Excluir ficha','deletePlan:'+p.id,'danger'):'')+'<small>As alterações valem para os próximos treinos. A sessão em andamento mantém a ficha original.</small>','Salvar ficha',f=>{
+ form(generated?'Revisar treino':p.id?'Editar ficha':'Criar ficha',timing(p)+field('Nome da ficha','name',p.name,'text','required maxlength="55" placeholder="Ex.: Treino A"')+'<div class="fields" id="exs"></div>'+btn('Adicionar exercício','addEx','soft','plus')+(p.id?btn('Excluir ficha','deletePlan:'+p.id,'danger'):'')+'<small>As alterações valem para os próximos treinos. A sessão em andamento mantém a ficha original.</small>','Salvar ficha',f=>{
  const ex=$$('.editrow').map(r=>{const [n,s,rp,k]=[...r.querySelectorAll('input')].map(i=>i.value);return makeEx(n.trim(),+s,+rp,k===''?'':+k)});
  if(!f.name.trim()||!ex.length||ex.some(x=>!x.name))return toast('Preencha o nome da ficha e dos exercícios.');
- const item={name:f.name.trim(),id:p.id||uid(),ex,auto:!!p.auto};
+ const item={name:f.name.trim(),id:p.id||uid(),ex,auto:!!p.auto,targetMin:p.targetMin};
  if(p.id)db.plans[db.plans.indexOf(p)]=item;else db.plans.push(item);
- db.current=item.id;record().plan=item.id;refresh('Ficha salva')
+ if(!p.id||!p.auto){db.current=item.id;record().plan=item.id}refresh('Ficha salva')
  });
  p.ex.forEach(addExercise);
 }
@@ -299,7 +300,7 @@ function start(){
 }
 function session(){
  const a=db.active;
- show(a.plan.name,'<p>'+fmt(day)+' · <span id="count"></span></p><small>Marque cada série realizada. Você pode fechar e retomar depois.</small><form id="work">'+a.plan.ex.map((e,i)=>'<div class="session"><h3>'+esc(e.name)+'</h3><div class="set"><small>#</small><small>Reps</small><small>Carga (kg)</small></div>'+a.sets[i].map((s,j)=>'<div class="set '+(s.done?'done':'')+'" data-i="'+i+'" data-j="'+j+'"><b>'+(j+1)+'</b><input type="number" min="1" max="999" inputmode="numeric" aria-label="Repetições" value="'+esc(s.reps)+'"><input type="number" min="0" max="3000" step="any" inputmode="decimal" placeholder="—" aria-label="Carga em kg" value="'+esc(s.kg)+'">'+ic('check','check','Marcar série '+(j+1),s.done?'solid':'outline')+'</div>').join('')+'</div>').join('')+btn('Descartar sessão','discard','danger')+'<div class="sticky">'+submit('Concluir treino')+'</div></form>');
+ show(a.plan.name,timing(a.plan)+'<p>'+fmt(day)+' · <span id="count"></span></p><small>Marque cada série realizada. Você pode fechar e retomar depois.</small><form id="work">'+a.plan.ex.map((e,i)=>'<div class="session"><h3>'+esc(e.name)+'</h3><div class="set"><small>#</small><small>Reps</small><small>Carga (kg)</small></div>'+a.sets[i].map((s,j)=>'<div class="set '+(s.done?'done':'')+'" data-i="'+i+'" data-j="'+j+'"><b>'+(j+1)+'</b><input type="number" min="1" max="999" inputmode="numeric" aria-label="Repetições" value="'+esc(s.reps)+'"><input type="number" min="0" max="3000" step="any" inputmode="decimal" placeholder="—" aria-label="Carga em kg" value="'+esc(s.kg)+'">'+ic('check','check','Marcar série '+(j+1),s.done?'solid':'outline')+'</div>').join('')+'</div>').join('')+btn('Descartar sessão','discard','danger')+'<div class="sticky">'+submit('Concluir treino')+'</div></form>');
  function count(){$('#count').textContent=a.sets.flat().filter(s=>s.done).length+' de '+a.sets.flat().length+' séries'}
  count();
  $$('.session .set[data-i]').forEach(row=>{
@@ -379,7 +380,8 @@ document.addEventListener('click',event=>{
  case 'nutrition':nutrition();break;
  case 'science':science();break;
  case 'quiz':routineQuiz();break;
- case 'viewplan':if(p)show(p.name,exerciseList(p));break;
+ case 'five':fivePreset();break;
+ case 'viewplan':if(p)show(p.name,timing(p)+exerciseList(p));break;
  case 'generate':generator();break;
  case 'new':editor();break;
  case 'edit':editor(p);break;
@@ -425,5 +427,5 @@ document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&last!==today()){if(day===last&&!modal.open&&!db.active)day=today();last=today();if(!document.body.classList.contains('intro'))render()}
 });
 window.addEventListener('storage',e=>{if(e.key===key&&e.newValue&&!modal.open){db=JSON.parse(e.newValue);render()}});
-if(known){render();incoming()}else welcome();
+if(known){render();incoming();openPreset()}else welcome();
 setupOffline()
